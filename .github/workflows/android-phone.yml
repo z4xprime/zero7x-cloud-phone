@@ -12,6 +12,8 @@ jobs:
   android-phone:
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - name: Enable KVM
         run: |
