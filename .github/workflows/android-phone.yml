@@ -48,7 +48,8 @@ jobs:
 
       - name: Boot 4-Core Phone & Expose ADB on Tailscale
         run: |
-          $ANDROID_HOME/emulator/emulator -avd zero7x_phone \
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -avd zero7x_phone \
             -cores 4 -memory 8192 -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot &
           adb wait-for-device
           while [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" != "1" ]; do sleep 2; done
