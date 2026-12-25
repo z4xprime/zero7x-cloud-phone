@@ -36,7 +36,7 @@ jobs:
 
       - name: Setup Tools & Optional SSH
         run: |
-          sudo apt-get update && sudo apt-get install -y socat rsync xvfb x11vnc novnc websockify openbox
+          sudo apt-get update && sudo apt-get install -y socat rsync xvfb x11vnc novnc websockify openbox libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6
           mkdir -p "$ANDROID_AVD_HOME"
           if [ -n "${{ secrets.ZERO7X_SSH_KEY }}" ]; then
             mkdir -p ~/.ssh
@@ -65,7 +65,7 @@ jobs:
           Xvfb :99 -screen 0 600x1200x24 &
           sleep 2
           export DISPLAY=:99
-          openbox &
+          openbox libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 &
           emulator -avd zero7x_phone \
             -cores 4 -memory 8192 -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot &
           adb wait-for-device
