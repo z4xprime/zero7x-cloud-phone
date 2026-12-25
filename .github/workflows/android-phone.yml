@@ -13,14 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
+      ANDROID_USER_HOME: /home/runner/.android
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - name: Enable KVM
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo chmod 666 /dev/kvm || true; ls -l /dev/kvm
+          sudo chmod 666 /dev/kvm || true
+          ls -l /dev/kvm
 
       - name: Connect Tailscale
         uses: tailscale/github-action@v4
@@ -28,9 +27,17 @@ jobs:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
           hostname: zero7x-phone
 
+      - name: Cache Android 34 System Image
+        id: cache-img
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-34
+          key: android-34-google-apis-x86_64-v1
+
       - name: Setup Tools & Optional SSH
         run: |
           sudo apt-get update && sudo apt-get install -y socat rsync
+          mkdir -p "$ANDROID_AVD_HOME"
           if [ -n "${{ secrets.ZERO7X_SSH_KEY }}" ]; then
             mkdir -p ~/.ssh
             echo "${{ secrets.ZERO7X_SSH_KEY }}" > ~/.ssh/id_ed25519
@@ -39,13 +46,18 @@ jobs:
 
       - name: Create AVD & Restore Data
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "system-images;android-34;google_apis;x86_64"
-          echo "no" | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n zero7x_phone -k "system-images;android-34;google_apis;x86_64" --force
+          if [ "${{ steps.cache-img.outputs.cache-hit }}" != "true" ]; then
+            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "system-images;android-34;google_apis;x86_64" || true
+          fi
+          echo "no" | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd \
+            -n zero7x_phone -k "system-images;android-34;google_apis;x86_64" -d "pixel_6" --force
+          ls -la "$ANDROID_AVD_HOME"
+
           if [ -n "${{ secrets.ZERO7X_SSH_KEY }}" ] && [ -n "${{ secrets.ZERO7X_SSH_TARGET }}" ]; then
             ssh -o StrictHostKeyChecking=no ${{ secrets.ZERO7X_SSH_TARGET }} "mkdir -p ~/zero7x_phone_backup"
             rsync -az -e "ssh -o StrictHostKeyChecking=no" \
               ${{ secrets.ZERO7X_SSH_TARGET }}:~/zero7x_phone_backup/userdata-qemu.img.qcow2 \
-              ~/.android/avd/zero7x_phone.avd/ || echo "First boot: fresh userdata"
+              "$ANDROID_AVD_HOME/zero7x_phone.avd/" || echo "First boot: fresh userdata"
           fi
 
       - name: Boot 4-Core Phone & Expose ADB on Tailscale
@@ -72,7 +84,7 @@ jobs:
               while true; do
                 sleep 900
                 adb shell sync || true
-                cp ~/.android/avd/zero7x_phone.avd/userdata-qemu.img.qcow2 /tmp/userdata-autosave.img.qcow2 2>/dev/null || continue
+                cp "$ANDROID_AVD_HOME/zero7x_phone.avd/userdata-qemu.img.qcow2" /tmp/userdata-autosave.img.qcow2 2>/dev/null || continue
                 rsync -az --sparse -e "ssh -o StrictHostKeyChecking=no" \
                   /tmp/userdata-autosave.img.qcow2 \
                   ${{ secrets.ZERO7X_SSH_TARGET }}:~/zero7x_phone_backup/userdata-autosave.img.qcow2 || true
@@ -86,14 +98,15 @@ jobs:
       - name: Clean Final Save
         if: always()
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           adb shell sync || true
           adb emu kill || true
           sleep 10
-          if [ -n "${{ secrets.ZERO7X_SSH_KEY }}" ] && [ -n "${{ secrets.ZERO7X_SSH_TARGET }}" ] && [ -f ~/.android/avd/zero7x_phone.avd/userdata-qemu.img.qcow2 ]; then
+          if [ -n "${{ secrets.ZERO7X_SSH_KEY }}" ] && [ -n "${{ secrets.ZERO7X_SSH_TARGET }}" ] && [ -f "$ANDROID_AVD_HOME/zero7x_phone.avd/userdata-qemu.img.qcow2" ]; then
             ssh -o StrictHostKeyChecking=no ${{ secrets.ZERO7X_SSH_TARGET }} \
               "cp ~/zero7x_phone_backup/userdata-qemu.img.qcow2 ~/zero7x_phone_backup/userdata-prev.img.qcow2 2>/dev/null || true"
             rsync -az --sparse -e "ssh -o StrictHostKeyChecking=no" \
-              ~/.android/avd/zero7x_phone.avd/userdata-qemu.img.qcow2 \
+              "$ANDROID_AVD_HOME/zero7x_phone.avd/userdata-qemu.img.qcow2" \
               ${{ secrets.ZERO7X_SSH_TARGET }}:~/zero7x_phone_backup/userdata-qemu.img.qcow2
             echo "FINAL_DATA_SAVED"
           fi
