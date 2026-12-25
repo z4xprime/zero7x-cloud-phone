@@ -16,6 +16,7 @@ jobs:
       ANDROID_USER_HOME: /home/runner/.android
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
+      - uses: actions/checkout@v4
       - name: Enable KVM
         run: |
           sudo chmod 666 /dev/kvm || true
@@ -36,7 +37,7 @@ jobs:
 
       - name: Setup Tools & Optional SSH
         run: |
-          sudo apt-get update && sudo apt-get install -y socat rsync xvfb x11vnc novnc websockify openbox libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6
+          sudo apt-get update && sudo apt-get install -y socat rsync xvfb x11vnc novnc websockify openbox libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 python3-pil
           mkdir -p "$ANDROID_AVD_HOME"
           if [ -n "${{ secrets.ZERO7X_SSH_KEY }}" ]; then
             mkdir -p ~/.ssh
@@ -65,7 +66,7 @@ jobs:
           Xvfb :99 -screen 0 600x1200x24 &
           sleep 2
           export DISPLAY=:99
-          openbox libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 &
+          openbox libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 python3-pil &
           emulator -avd zero7x_phone \
             -cores 4 -memory 8192 -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot &
           adb wait-for-device
@@ -82,6 +83,7 @@ jobs:
           socat TCP-LISTEN:5556,bind=${TS_IP},fork,reuseaddr TCP:127.0.0.1:5555 &
           x11vnc -display :99 -nopw -forever -shared -listen ${TS_IP} -rfbport 5900 &
           websockify --web=/usr/share/novnc/ ${TS_IP}:6080 ${TS_IP}:5900 &
+          python3 phone_api.py ${TS_IP} 8080 &
           echo "ZERO7X_PHONE_READY | Browser: http://zero7x-phone:6080/vnc.html | ADB: zero7x-phone:5556"
 
           if [ -n "${{ secrets.ZERO7X_SSH_KEY }}" ] && [ -n "${{ secrets.ZERO7X_SSH_TARGET }}" ]; then
